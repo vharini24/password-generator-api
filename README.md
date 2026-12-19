@@ -108,22 +108,20 @@ Checks 2, 7, 8 and 9 run through the real ASGI app in-process with the rate limi
 <img width="1685" height="872" alt="image" src="https://github.com/user-attachments/assets/7bf8ec48-819a-469e-af9b-b09ac14d25df" />
 
 ### 7. symbols=false x 1000: never a symbol
-```
-<paste>
-```
+<img width="1899" height="182" alt="image" src="https://github.com/user-attachments/assets/63758729-aef1-4c5c-a355-d170694521ad" />
+
 ### 8. uppercase=false and digits=false x 1000: never an uppercase letter or digit
-```
-<paste>
-```
+<img width="1899" height="204" alt="image" src="https://github.com/user-attachments/assets/b91e0757-b157-4dcb-88fe-3cd9dbceaae7" />
+
 ### 9. entropyBits matches length x log2(alphabet)
-```
-<paste>
-```
+<img width="1581" height="175" alt="image" src="https://github.com/user-attachments/assets/38b56085-4681-490b-9b08-0b1713bf502e" />
+
 ### 10. No banned randomness in the source
 ```
-<paste>
+No prohibited random functions found
 ```
+<img width="1882" height="83" alt="image" src="https://github.com/user-attachments/assets/9d4fc4b6-8260-4626-b56d-90e9b021d631" />
+
 ### 11. git history has no password, key or .env
-```
-<paste>
-```
+<img width="1547" height="543" alt="image" src="https://github.com/user-attachments/assets/3e4d7dc2-073f-44ab-9dce-eebaf2c41d2f" />
+
