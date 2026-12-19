@@ -87,21 +87,19 @@ Checks 2, 7, 8 and 9 run through the real ASGI app in-process with the rate limi
 (30/min) would make thousands of calls take hours. Say so when you present them.
 
 ### 1. Two calls in a row return different passwords
-```
-<paste>
-```
+
+<img width="1372" height="180" alt="image" src="https://github.com/user-attachments/assets/a154dbba-07aa-48ed-8f9e-316739d006e1" />
+
+
 ### 2. 10,000 passwords, no duplicates
-```
-<paste>
-```
+<img width="1887" height="199" alt="image" src="https://github.com/user-attachments/assets/dc379306-f87b-4f98-b400-312c9f2e30b4" />
+
 ### 3. Headers: HSTS, no-store, no Content-Encoding
-```
-<paste curl -i output>
-```
+<img width="1623" height="313" alt="image" src="https://github.com/user-attachments/assets/8cdfed99-d350-4607-806a-094a870528a6" />
+
 ### 4. Server log contains none of the passwords
-```
-<paste>
-```
+<img width="755" height="151" alt="image" src="https://github.com/user-attachments/assets/82578b69-18f0-415e-9004-ca062a285be9" />
+
 ### 5. Plain http returns 301 to https
 ```
 <paste>
