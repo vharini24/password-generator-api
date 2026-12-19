@@ -101,13 +101,12 @@ Checks 2, 7, 8 and 9 run through the real ASGI app in-process with the rate limi
 <img width="755" height="151" alt="image" src="https://github.com/user-attachments/assets/82578b69-18f0-415e-9004-ca062a285be9" />
 
 ### 5. Plain http returns 301 to https
-```
-<paste>
-```
+<img width="1564" height="290" alt="image" src="https://github.com/user-attachments/assets/8cb64b23-8ec8-48be-ad37-ef774efd3c32" />
+
 ### 6. length=7, 129, abc return 400 INVALID_LENGTH
-```
-<paste>
-```
+
+<img width="1685" height="872" alt="image" src="https://github.com/user-attachments/assets/7bf8ec48-819a-469e-af9b-b09ac14d25df" />
+
 ### 7. symbols=false x 1000: never a symbol
 ```
 <paste>
