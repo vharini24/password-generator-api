@@ -1,7 +1,7 @@
 # Password Generator API
 
 Team: Harini V and Prabhanjan Balamurugan · Hashi Tech backend intern project, brief 03
-Live URL: `https://<your-app>.onrender.com`
+Live URL: `https://password-generator-api-jqhw.onrender.com`
 
 An HTTPS-only API that returns a cryptographically random password. The password exists only in memory and in
 the response body: it is never logged, stored, cached, compressed, or placed in a URL, header or cookie.
@@ -87,25 +87,29 @@ Checks 2, 7, 8 and 9 run through the real ASGI app in-process with the rate limi
 (30/min) would make thousands of calls take hours. Say so when you present them.
 
 ### 1. Two calls in a row return different passwords
-
-<img width="1372" height="180" alt="image" src="https://github.com/user-attachments/assets/a154dbba-07aa-48ed-8f9e-316739d006e1" />
+<img width="1410" height="172" alt="image" src="https://github.com/user-attachments/assets/031c0b4d-35ed-47f5-bf30-68ae7177eac9" />
 
 
 ### 2. 10,000 passwords, no duplicates
 <img width="1887" height="199" alt="image" src="https://github.com/user-attachments/assets/dc379306-f87b-4f98-b400-312c9f2e30b4" />
 
 ### 3. Headers: HSTS, no-store, no Content-Encoding
-<img width="1623" height="313" alt="image" src="https://github.com/user-attachments/assets/8cdfed99-d350-4607-806a-094a870528a6" />
+<img width="1482" height="469" alt="image" src="https://github.com/user-attachments/assets/efd5cf11-9cf5-4617-9a46-5a06b2929b3e" />
+
 
 ### 4. Server log contains none of the passwords
 <img width="755" height="151" alt="image" src="https://github.com/user-attachments/assets/82578b69-18f0-415e-9004-ca062a285be9" />
 
 ### 5. Plain http returns 301 to https
-<img width="1564" height="290" alt="image" src="https://github.com/user-attachments/assets/8cb64b23-8ec8-48be-ad37-ef774efd3c32" />
+<img width="1230" height="344" alt="image" src="https://github.com/user-attachments/assets/0b55f420-d2eb-4aa7-adde-80c0fa35fb4f" />
+
 
 ### 6. length=7, 129, abc return 400 INVALID_LENGTH
 
-<img width="1685" height="872" alt="image" src="https://github.com/user-attachments/assets/7bf8ec48-819a-469e-af9b-b09ac14d25df" />
+<img width="1278" height="978" alt="image" src="https://github.com/user-attachments/assets/fb6f4f60-fe1d-4031-a47e-a2b2d3c579b9" />
+
+<img width="1213" height="494" alt="image" src="https://github.com/user-attachments/assets/1a6c1337-31b0-4bd3-9bc5-6d303cb5d4db" />
+
 
 ### 7. symbols=false x 1000: never a symbol
 <img width="1899" height="182" alt="image" src="https://github.com/user-attachments/assets/63758729-aef1-4c5c-a355-d170694521ad" />
