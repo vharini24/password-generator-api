@@ -99,7 +99,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # Allow the local frontend to communicate with the backend
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=["http://localhost:5500"],
+        allow_origins=["http://localhost:5500","https://strongroom-password-generator.netlify.app/"],
         allow_methods=["GET"],
         expose_headers=["Retry-After"],
         max_age=600,
