@@ -30,7 +30,7 @@ def test_default_length_and_shape():
 def test_headers_on_password_response():
     r = make_client().get("/password", headers={"Accept-Encoding": "gzip, br"})
     assert r.headers["strict-transport-security"] == "max-age=31536000; includeSubDomains"
-    assert r.headers["cache-control"] == "no-store, no-cache, must-revalidate, private"
+    assert r.headers["cache-control"] == "no-store, no-cache, must-revalidate, private, no-transform"
     assert r.headers["pragma"] == "no-cache"
     assert "content-encoding" not in r.headers
 

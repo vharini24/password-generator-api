@@ -14,7 +14,7 @@ from .params import ParamError, parse
 from .ratelimit import RateLimiter
 
 HSTS = "max-age=31536000; includeSubDomains"
-NO_CACHE = "no-store, no-cache, must-revalidate, private"
+NO_CACHE = "no-store, no-cache, must-revalidate, private, no-transform"
 
 # Access log: method, path, status, duration. The query string is never read here.
 access_log = logging.getLogger("hashi.access")
