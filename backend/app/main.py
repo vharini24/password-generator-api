@@ -6,6 +6,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, RedirectResponse, Response
 from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.middleware.cors import CORSMiddleware
 
 from .config import Settings
 from .generator import generate
@@ -72,13 +73,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                              headers={"Retry-After": str(wait)})
         return await call_next(request)
 
+    
     @app.middleware("http")
     async def guard(request: Request, call_next):
         started = time.perf_counter()
         path = request.url.path
         try:
             response = await gate(request, call_next)
-        except Exception as exc:  # log the exception type only, never its contents
+        except Exception as exc:
             access_log.error("unhandled %s on %s", type(exc).__name__, path)
             response = error(500, "INTERNAL_ERROR", "internal server error")
 
@@ -93,6 +95,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         access_log.info("%s %s %d %.1fms", request.method, path, response.status_code,
                         (time.perf_counter() - started) * 1000)
         return response
+
+    # Allow the local frontend to communicate with the backend
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=["http://localhost:5500"],
+        allow_methods=["GET"],
+        expose_headers=["Retry-After"],
+        max_age=600,
+    )
+
 
     @app.exception_handler(StarletteHTTPException)
     async def http_error(_: Request, exc: StarletteHTTPException):

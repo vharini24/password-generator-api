@@ -1,0 +1,712 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Strongroom</title>
+<!-- API address. Set this to your deployed backend, with https:// and no trailing path.
+     For local development use https://localhost:8443 (see the notes that came with this file). -->
+<meta name="strongroom-api-base" content="https://localhost:8443">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400&family=Syncopate:wght@400&display=swap">
+<style>
+  /* Layout: one full-screen letter field seen through a canvas. A centered gate, then a left-aligned vault column. No pictures, only type moving in depth. */
+  :root {
+    --bg: #000000;
+    --fg: #ececea;
+    --mid: #9a9a98;
+    --dim: #5c5c5a;
+    --line: #262626;
+    --edge: #4a4a48;
+    --display: "Syncopate", "Arial Narrow", sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    color-scheme: dark;
+  }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--fg);
+    font-family: var(--mono);
+    font-weight: 300;
+    font-size: 14px;
+    line-height: 1.5;
+    overflow: hidden;
+  }
+  #field { position: fixed; inset: 0; width: 100%; height: 100%; display: block; background: var(--bg); }
+  .shade {
+    position: fixed; inset: 0; pointer-events: none;
+    background: radial-gradient(ellipse at center, rgba(0,0,0,.82) 0%, rgba(0,0,0,.5) 40%, rgba(0,0,0,0) 78%);
+    opacity: .75; transition: opacity 1s ease;
+  }
+  body.is-descending .shade { opacity: 0; }
+  body.is-vault .shade { opacity: 1; }
+
+  .view {
+    position: fixed; inset: 0;
+    display: flex; overflow-y: auto;
+    padding-top: calc(env(safe-area-inset-top, 0px) + 24px);
+    padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 24px);
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+  }
+  .inner { margin: auto; width: 100%; min-width: 0; }
+
+  /* Gate */
+  #gate { transition: opacity .8s ease, transform 1.4s cubic-bezier(.55,0,.9,.4), visibility 0s; }
+  body.left-gate #gate { opacity: 0; transform: scale(1.7); pointer-events: none; visibility: hidden; transition: opacity .8s ease, transform 1.4s cubic-bezier(.55,0,.9,.4), visibility 0s 1.4s; }
+  .gate-inner { display: flex; flex-direction: column; align-items: center; gap: 30px; text-align: center; }
+  .eyebrow { margin: 0; font-size: 11px; letter-spacing: .28em; text-transform: uppercase; color: var(--mid); }
+  .title {
+    margin: 0; font-family: var(--display); font-weight: 400;
+    font-size: clamp(1.5rem, 7.2vw, 3.6rem); letter-spacing: .06em; line-height: 1.1;
+    text-transform: uppercase; text-wrap: balance;
+  }
+  .hint { margin: 0; font-size: 11px; letter-spacing: .08em; color: var(--dim); }
+
+  .btn {
+    font: inherit; font-size: 12px; font-weight: 400; letter-spacing: .26em; text-transform: uppercase;
+    padding: 14px 30px; border-radius: 0; cursor: pointer;
+    border: 1px solid var(--edge); background: transparent; color: var(--fg);
+    transition: background .25s, color .25s, border-color .25s;
+  }
+  .btn:hover:not(:disabled) { border-color: var(--fg); }
+  .btn.big { padding: 16px 52px; margin-top: 6px; }
+  .btn.big:hover { background: var(--fg); color: var(--bg); }
+  .btn.solid { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+  .btn.solid:hover { background: #ffffff; border-color: #ffffff; }
+  .btn:disabled { color: var(--dim); border-color: var(--line); cursor: default; }
+  .btn.solid:disabled { background: transparent; color: var(--dim); border-color: var(--line); }
+  :is(.btn, input):focus-visible { outline: 1px solid var(--fg); outline-offset: 4px; }
+
+  /* Depth readout */
+  .depth {
+    position: fixed; z-index: 2;
+    left: max(16px, env(safe-area-inset-left, 0px));
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 22px);
+    font-size: 11px; letter-spacing: .24em; text-transform: uppercase; color: var(--mid);
+    font-variant-numeric: tabular-nums; opacity: 0; transition: opacity .6s;
+  }
+  body.is-descending .depth { opacity: 1; }
+
+  /* Vault */
+  #vault { opacity: 0; visibility: hidden; transition: opacity 1.1s ease, visibility 0s 1.1s; }
+  body.is-vault #vault { opacity: 1; visibility: visible; transition: opacity 1.1s ease; }
+  .vault-inner { max-width: 620px; display: flex; flex-direction: column; gap: 30px; }
+  .rise { opacity: 0; transform: translateY(10px); transition: opacity .9s ease, transform .9s ease; transition-delay: var(--d, 0s); }
+  body.is-vault .rise { opacity: 1; transform: none; }
+
+  .pw-wrap { border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 30px 0; min-height: 5.4em; display: flex; align-items: center; }
+  .pw {
+    width: 100%; min-width: 0; font-weight: 400; font-size: clamp(1.1rem, 3.4vw + .55rem, 1.85rem);
+    line-height: 1.4; letter-spacing: .03em; word-break: break-all; user-select: all;
+  }
+  .pw .l { color: var(--fg); }
+  .pw .n { color: var(--mid); }
+  .pw .x { color: var(--dim); }
+
+  .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; }
+  .status { flex: 1 1 14ch; min-width: 0; font-size: 11px; letter-spacing: .06em; color: var(--mid); min-height: 1.5em; }
+  .status.err { color: var(--fg); }
+  .status.err::before { content: "! "; }
+
+  .meter { display: flex; flex-direction: column; gap: 10px; }
+  .track { height: 1px; background: var(--line); position: relative; }
+  .track i { position: absolute; left: 0; top: -1px; height: 3px; width: 0; background: var(--fg); transition: width .5s ease; }
+  .meter-text { display: flex; justify-content: space-between; gap: 12px; font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--mid); font-variant-numeric: tabular-nums; }
+  .meter-text.sub { color: var(--dim); flex-wrap: wrap; }
+
+  .opts { display: flex; flex-direction: column; gap: 10px; }
+  .row { display: flex; justify-content: space-between; align-items: baseline; font-size: 11px; letter-spacing: .2em; text-transform: uppercase; color: var(--mid); }
+  .row output { color: var(--fg); font-size: 14px; letter-spacing: .05em; font-variant-numeric: tabular-nums; }
+  input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 28px; margin: 0; background: transparent; cursor: pointer; }
+  input[type=range]::-webkit-slider-runnable-track { height: 1px; background: var(--edge); }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 10px; height: 20px; margin-top: -10px; border-radius: 0; background: var(--fg); border: 0; }
+  input[type=range]::-moz-range-track { height: 1px; background: var(--edge); }
+  input[type=range]::-moz-range-thumb { width: 10px; height: 20px; border-radius: 0; background: var(--fg); border: 0; }
+
+  .checks { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px 24px; margin-top: 8px; }
+  .checks label { display: flex; align-items: center; gap: 12px; font-size: 13px; cursor: pointer; min-width: 0; }
+  input[type=checkbox] {
+    -webkit-appearance: none; appearance: none; flex: none; margin: 0; width: 14px; height: 14px;
+    border: 1px solid var(--edge); background: transparent; cursor: pointer; display: grid; place-content: center;
+  }
+  input[type=checkbox]:checked { background: var(--fg); border-color: var(--fg); }
+  input[type=checkbox]:checked::after { content: ""; width: 4px; height: 4px; background: var(--bg); }
+  input[type=checkbox]:disabled, .checks label.off { cursor: default; }
+  .checks label.off { color: var(--dim); align-items: flex-start; }
+  .checks label.off input { margin-top: 3px; border-color: var(--line); }
+  .note { display: block; font-size: 11px; letter-spacing: .04em; }
+  .foot { margin: 0; font-size: 11px; line-height: 1.7; color: var(--dim); max-width: 46ch; }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { transition: none !important; animation: none !important; }
+  }
+</style>
+</head>
+<body>
+
+<canvas id="field" aria-hidden="true"></canvas>
+<div class="shade" aria-hidden="true"></div>
+
+<main class="view" id="gate">
+  <div class="inner gate-inner">
+    <p class="eyebrow">Password generator</p>
+    <h1 class="title">Strongroom</h1>
+    <button id="enter" class="btn big" type="button">Enter</button>
+    <p class="hint">Passwords are made by the server and sent to you over HTTPS.</p>
+  </div>
+</main>
+
+<div class="depth" id="depth" aria-hidden="true">Depth &minus;000 m</div>
+
+<section class="view" id="vault" aria-label="Password generator" inert>
+  <div class="inner vault-inner">
+    <p class="eyebrow rise" style="--d:.1s">Strongroom &middot; 112 m below the surface</p>
+
+    <div class="pw-wrap rise" style="--d:.25s">
+      <div id="pw" class="pw" aria-label="Generated password"></div>
+    </div>
+
+    <div class="actions rise" style="--d:.4s">
+      <button id="gen" class="btn solid" type="button">Generate</button>
+      <button id="copy" class="btn" type="button" disabled>Copy</button>
+      <span id="status" class="status" role="status" aria-live="polite"></span>
+    </div>
+
+    <div class="meter rise" style="--d:.55s">
+      <div class="track"><i id="fill"></i></div>
+      <div class="meter-text"><span id="bits">&mdash; bits</span><span id="label">&nbsp;</span></div>
+      <div class="meter-text sub"><span id="metaLen">&mdash;</span><span id="metaClasses"></span></div>
+    </div>
+
+    <div class="opts rise" style="--d:.7s">
+      <div class="row"><label for="len">Length</label><output id="lenOut" for="len">20</output></div>
+      <input type="range" id="len" min="8" max="128" value="20">
+      <div class="checks">
+        <label for="cLower"><input type="checkbox" id="cLower" checked>Lowercase</label>
+        <label for="cUpper"><input type="checkbox" id="cUpper" checked>Uppercase</label>
+        <label for="cDigit"><input type="checkbox" id="cDigit" checked>Numbers</label>
+        <label for="cSymbol"><input type="checkbox" id="cSymbol" checked>Symbols</label>
+        <label for="cAmb" class="off"><input type="checkbox" id="cAmb" disabled aria-describedby="ambNote"><span>Skip look-alikes (l 1 I O 0)<span id="ambNote" class="note">Not supported by the server</span></span></label>
+      </div>
+    </div>
+
+    <p class="foot rise" style="--d:.85s">The server generates each password and sends it back over HTTPS. This page keeps it in memory only: nothing is saved in your browser, and the password is never placed in a URL.</p>
+  </div>
+</section>
+
+<script>
+(function () {
+  var reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var body = document.body;
+
+  /* ---------- Letter field ---------- */
+  var cv = document.getElementById('field');
+  var ctx = cv.getContext('2d');
+  var ALPHA = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!@#$%^&*-_=+?';
+  var ZF = 3200, NEAR = 60, TAU = Math.PI * 2;
+  var FONT = '"JetBrains Mono", ui-monospace, Menlo, Consolas, monospace';
+  var W = 0, H = 0, dpr = 1;
+  var glyphs = [], rings = [];
+  var camZ = 0, camX = 0, camY = 0, tx = 0, ty = 0;
+  var roll = 0, rollRate = 0.015, speed = 30, level = 0.85, time = 0;
+  var state = 'gate', descent = null, shown = false;
+  var last = performance.now();
+
+  function rnd(a, b) { return a + Math.random() * (b - a); }
+  function pick() { return ALPHA.charAt((Math.random() * ALPHA.length) | 0); }
+  function sm(t) { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); }
+
+  function build() {
+    var n = Math.max(380, Math.min(900, Math.round(W * H / 1900)));
+    glyphs = [];
+    for (var i = 0; i < n; i++) {
+      var a = Math.random() * TAU, r = rnd(130, 1000);
+      glyphs.push({ x: Math.cos(a) * r, y: Math.sin(a) * r, z: rnd(0, ZF), c: pick() });
+    }
+    rings = [];
+    var count = 10;
+    for (var j = 0; j < count; j++) {
+      var chars = [], num = 44;
+      for (var k = 0; k < num; k++) chars.push(k % 4 === 0 ? '|' : pick());
+      rings.push({
+        z: j * (ZF / count) + rnd(0, 40),
+        R: 430 + (j % 3) * 80,
+        n: num, dir: j % 2 ? 1 : -1, a0: Math.random() * TAU, chars: chars
+      });
+    }
+  }
+
+  function resize() {
+    var w = window.innerWidth, h = window.innerHeight;
+    var changed = w !== W;
+    W = w; H = h;
+    dpr = Math.min(2, window.devicePixelRatio || 1);
+    cv.width = Math.round(W * dpr);
+    cv.height = Math.round(H * dpr);
+    if (!glyphs.length || changed) build();
+    if (reduce) draw();
+  }
+
+  function draw() {
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    var trail = 1 - Math.min(0.7, Math.max(0, (speed - 400) / 2000));
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = 'rgba(0,0,0,' + trail + ')';
+    ctx.fillRect(0, 0, cv.width, cv.height);
+    ctx.fillStyle = '#ececea';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    var cr = Math.cos(roll), sr = Math.sin(roll);
+    var cx = W / 2, cy = H / 2, F = Math.max(W, H) * 0.8;
+    var lastSize = 0, i, g, dz, s, size, a, sx, sy;
+
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    for (i = 0; i < glyphs.length; i++) {
+      g = glyphs[i];
+      dz = g.z - camZ; dz -= Math.floor(dz / ZF) * ZF;
+      if (dz < NEAR) continue;
+      s = F / dz;
+      sx = cx + ((g.x * cr - g.y * sr) - camX) * s;
+      sy = cy + ((g.x * sr + g.y * cr) - camY) * s;
+      size = Math.round(11 * s);
+      if (size < 3 || size > 200 || sx < -40 || sx > W + 40 || sy < -40 || sy > H + 40) continue;
+      a = 1 - dz / ZF; a = a * a * level;
+      if (dz < 300) a *= (dz - NEAR) / 240;
+      if (a < 0.02) continue;
+      if (size !== lastSize) { ctx.font = '300 ' + size + 'px ' + FONT; lastSize = size; }
+      ctx.globalAlpha = a;
+      ctx.fillText(g.c, sx, sy);
+    }
+
+    var r, k, ang, ca, sa, rx, ry;
+    for (i = 0; i < rings.length; i++) {
+      r = rings[i];
+      dz = r.z - camZ; dz -= Math.floor(dz / ZF) * ZF;
+      if (dz < NEAR) continue;
+      s = F / dz;
+      size = Math.round(16 * s);
+      if (size < 3 || size > 220) continue;
+      a = 1 - dz / ZF; a = a * a * level * 1.15;
+      if (dz < 300) a *= (dz - NEAR) / 240;
+      if (a < 0.02) continue;
+      if (size !== lastSize) { ctx.font = '400 ' + size + 'px ' + FONT; lastSize = size; }
+      ctx.globalAlpha = Math.min(1, a);
+      for (k = 0; k < r.n; k++) {
+        ang = r.a0 + r.dir * time * 0.06 + k * (TAU / r.n) + roll;
+        ca = Math.cos(ang); sa = Math.sin(ang);
+        sx = cx + (ca * r.R - camX) * s;
+        sy = cy + (sa * r.R - camY) * s;
+        if (sx < -220 || sx > W + 220 || sy < -220 || sy > H + 220) continue;
+        ctx.setTransform(dpr * -sa, dpr * ca, dpr * -ca, dpr * -sa, sx * dpr, sy * dpr);
+        ctx.fillText(r.chars[k], 0, 0);
+      }
+    }
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = 1;
+  }
+
+  var depthEl = document.getElementById('depth');
+  function setDepth(m) {
+    var t = String(m);
+    while (t.length < 3) t = '0' + t;
+    depthEl.textContent = 'Depth \u2212' + t + ' m';
+  }
+
+  function frame(now) {
+    var dt = Math.min(0.05, (now - last) / 1000);
+    last = now; time = now / 1000;
+
+    if (descent) {
+      var p = Math.min(1, (now - descent.start) / descent.dur);
+      var env = p < 0.35 ? sm(p / 0.35) : (p < 0.7 ? 1 : 1 - sm((p - 0.7) / 0.3));
+      speed = 30 + env * 2700;
+      rollRate = 0.015 + env * 0.85;
+      setDepth(Math.round(sm(p) * 112));
+      if (!shown && p >= 0.86) { shown = true; arrive(); }
+      if (p >= 1) descent = null;
+    } else {
+      speed = 30; rollRate = 0.015;
+    }
+    camZ += speed * dt;
+    roll += rollRate * dt;
+    var target = state === 'vault' ? 0.62 : 0.85;
+    level += (target - level) * Math.min(1, dt * 1.5);
+    var f = Math.min(1, dt * 2);
+    camX += (tx - camX) * f; camY += (ty - camY) * f;
+    for (var q = 0; q < 4; q++) glyphs[(Math.random() * glyphs.length) | 0].c = pick();
+
+    draw();
+    requestAnimationFrame(frame);
+  }
+
+  window.addEventListener('resize', resize);
+  window.addEventListener('pointermove', function (e) {
+    tx = (e.clientX / (W || 1) - 0.5) * 160;
+    ty = (e.clientY / (H || 1) - 0.5) * 160;
+  });
+
+  /* ---------- Entering ---------- */
+  var gate = document.getElementById('gate');
+  var vault = document.getElementById('vault');
+  var enterBtn = document.getElementById('enter');
+  var genBtn = document.getElementById('gen');
+
+  function arrive() {
+    state = 'vault';
+    body.classList.remove('is-descending');
+    body.classList.add('is-vault');
+    vault.inert = false;
+    try { genBtn.focus({ preventScroll: true }); } catch (e) {}
+  }
+
+  function enter() {
+    if (state !== 'gate') return;
+    state = 'descend';
+    gate.inert = true;
+    body.classList.add('left-gate');
+    if (reduce) { arrive(); draw(); return; }
+    body.classList.add('is-descending');
+    descent = { start: performance.now(), dur: 3800 };
+  }
+  enterBtn.addEventListener('click', enter);
+  window.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' && state === 'gate') { e.preventDefault(); enter(); }
+  });
+
+  /* ---------- Password generator (server API) ----------
+     The backend makes the password. This page sends the five settings, shows what
+     comes back, and holds the password in one in-memory variable. It is never written
+     to storage, a URL, a request header or the console. */
+
+  /* One place for the API address: the <meta name="strongroom-api-base"> tag in <head>. */
+  var API_BASE = (function () {
+    var m = document.querySelector('meta[name="strongroom-api-base"]');
+    return m ? (m.getAttribute('content') || '').trim().replace(/\/+$/, '') : '';
+  })();
+
+  var LIMITS = { min: 8, max: 128 };   /* backend contract for length */
+  var PARAM_FOR = { lower: 'lowercase', upper: 'uppercase', digit: 'digits', symbol: 'symbols' };
+  var TIMEOUT_MS = 60000;              /* a free host can need about a minute to wake up */
+  var SLOW_MS = 4000;                  /* after this, tell the person the server is waking */
+  var DEFAULT_WAIT_S = 10;             /* used when a 429 has no readable Retry-After */
+
+  var pw = document.getElementById('pw');
+  var copyBtn = document.getElementById('copy');
+  var statusEl = document.getElementById('status');
+  var lenIn = document.getElementById('len');
+  var lenOut = document.getElementById('lenOut');
+  var fill = document.getElementById('fill');
+  var bitsEl = document.getElementById('bits');
+  var labelEl = document.getElementById('label');
+  var metaLen = document.getElementById('metaLen');
+  var metaClasses = document.getElementById('metaClasses');
+  var boxes = {
+    lower: document.getElementById('cLower'), upper: document.getElementById('cUpper'),
+    digit: document.getElementById('cDigit'), symbol: document.getElementById('cSymbol')
+  };
+  /* #cAmb (look-alikes) is disabled and never read: the backend has no such parameter. */
+
+  var current = '';                    /* the only copy of the password, in memory */
+  var timer = null, msgTimer = null, slowTimer = null, timeoutTimer = null, coolTimer = null;
+  var busy = false, reqId = 0, coolUntil = 0, ctrl = null;
+
+  function ApiError(kind, message, retryAfter) {
+    this.kind = kind; this.message = message; this.retryAfter = retryAfter || null;
+  }
+
+  function apiUrl(path) {
+    if (!API_BASE) throw new ApiError('config', 'The API address is not set. Edit the strongroom-api-base tag at the top of this file.');
+    var u;
+    try { u = new URL(API_BASE + path); }
+    catch (e) { throw new ApiError('config', 'The API address is not a valid URL.'); }
+    if (u.protocol !== 'https:') throw new ApiError('config', 'The API address must start with https://.');
+    return u;
+  }
+
+  /* Frontend setting -> exact backend query parameter. */
+  function readSettings() {
+    return {
+      length: parseInt(lenIn.value, 10),
+      lowercase: boxes.lower.checked,
+      uppercase: boxes.upper.checked,
+      digits: boxes.digit.checked,
+      symbols: boxes.symbol.checked
+    };
+  }
+
+  function buildUrl(s) {
+    var u = apiUrl('/password');
+    u.searchParams.set('length', String(s.length));
+    Object.keys(PARAM_FOR).forEach(function (k) {
+      u.searchParams.set(PARAM_FOR[k], String(boxes[k].checked));
+    });
+    return u;
+  }
+
+  function parseRetryAfter(res) {
+    var n = parseInt(res.headers.get('Retry-After'), 10);   /* null unless the server exposes it via CORS */
+    return isFinite(n) && n > 0 ? Math.min(n, 120) : null;
+  }
+
+  function isValid(d, s) {
+    return !!d && typeof d.password === 'string' && d.password.length === s.length &&
+      d.length === s.length && typeof d.entropyBits === 'number' && isFinite(d.entropyBits) &&
+      Array.isArray(d.classes) && d.classes.every(function (c) { return typeof c === 'string'; });
+  }
+
+  async function requestPassword(s, signal) {
+    var url = buildUrl(s).toString();   /* may throw a config error before any request */
+    var res;
+    try {
+      res = await fetch(url, {
+        method: 'GET',
+        cache: 'no-store',
+        credentials: 'omit',
+        referrerPolicy: 'no-referrer',
+        signal: signal
+      });
+    } catch (e) {
+      if (signal.aborted) throw e;
+      throw new ApiError('network', 'Cannot reach the password server. Check your connection. If you host this page yourself, check the API address and the server\u2019s CORS settings.');
+    }
+
+    var data = null;
+    try { data = await res.json(); }
+    catch (e) { if (signal.aborted) throw e; data = null; }
+
+    if (res.status === 429) throw new ApiError('rate', 'Too many requests.', parseRetryAfter(res));
+    if (res.status === 400) {
+      var m = data && typeof data.message === 'string' ? data.message.slice(0, 160) : 'The settings were not accepted.';
+      throw new ApiError('invalid', 'The server rejected these settings: ' + m + '.');
+    }
+    if (res.status >= 500) throw new ApiError('server', 'The server had a problem. Try again in a moment.');
+    if (!res.ok) throw new ApiError('http', 'The server answered in an unexpected way (status ' + res.status + ').');
+    if (!isValid(data, s)) throw new ApiError('shape', 'The server sent a response this page could not read.');
+    return data;
+  }
+
+  /* ----- display ----- */
+  function paint(str, settled) {
+    pw.textContent = '';
+    for (var i = 0; i < str.length; i++) {
+      var sp = document.createElement('span');
+      var done = settled === undefined || i < settled;
+      sp.className = !done ? 'x' : (/[A-Za-z]/.test(str.charAt(i)) ? 'l' : 'n');
+      sp.textContent = str.charAt(i);
+      pw.appendChild(sp);
+    }
+  }
+
+  function placeholder() {
+    var s = ''; for (var i = 0; i < parseInt(lenIn.value, 10); i++) s += '\u00B7';
+    paint(s, 0);
+  }
+
+  function strengthLabel(bits) {   /* presentation only, from the server's entropyBits */
+    return bits < 45 ? 'Weak' : bits < 65 ? 'Fair' : bits < 90 ? 'Strong' : 'Very strong';
+  }
+
+  function showMeta(d) {
+    bitsEl.textContent = d.entropyBits + ' bits';
+    fill.style.width = Math.min(100, d.entropyBits / 128 * 100) + '%';
+    labelEl.textContent = strengthLabel(d.entropyBits);
+    metaLen.textContent = d.length + ' characters';
+    metaClasses.textContent = d.classes.join(' \u00B7 ');
+  }
+
+  function clearMeta() {
+    bitsEl.textContent = '\u2014 bits';
+    fill.style.width = '0%';
+    labelEl.textContent = '\u00A0';
+    metaLen.textContent = '\u2014';
+    metaClasses.textContent = '';
+  }
+
+  /* Drop the password from memory and from the page. */
+  function wipe() {
+    current = '';
+    copyBtn.disabled = true;
+    placeholder();
+    clearMeta();
+  }
+
+  function setStatus(msg, isError) {
+    clearTimeout(msgTimer);
+    statusEl.textContent = msg;
+    statusEl.className = 'status' + (isError ? ' err' : '');
+  }
+
+  function flash(msg) {
+    setStatus(msg);
+    msgTimer = setTimeout(function () { statusEl.textContent = ''; }, 2400);
+  }
+
+  /* Decorative only: random glyphs while waiting. Never part of a password. */
+  function startScramble(len) {
+    clearInterval(timer);
+    if (reduce) { placeholder(); return; }
+    timer = setInterval(function () {
+      var s = '';
+      for (var i = 0; i < len; i++) s += pick();
+      paint(s, 0);
+    }, 60);
+  }
+
+  function stopScramble() { clearInterval(timer); timer = null; }
+
+  function reveal(final) {
+    stopScramble();
+    if (reduce) { paint(final); return; }
+    var len = final.length, start = performance.now();
+    timer = setInterval(function () {
+      var settled = Math.floor((performance.now() - start) / 28);
+      if (settled >= len) { stopScramble(); paint(final); return; }
+      var s = '';
+      for (var i = 0; i < len; i++) s += i < settled ? final.charAt(i) : pick();
+      paint(s, settled);
+    }, 35);
+  }
+
+  function setBusy(on) {
+    busy = on;
+    genBtn.disabled = on || Date.now() < coolUntil;
+    genBtn.setAttribute('aria-busy', on ? 'true' : 'false');
+  }
+
+  function clearRequestTimers() {
+    clearTimeout(slowTimer); clearTimeout(timeoutTimer);
+    slowTimer = timeoutTimer = null;
+  }
+
+  function startCooldown(seconds, approximate) {
+    coolUntil = Date.now() + seconds * 1000;
+    genBtn.disabled = true;
+    clearInterval(coolTimer);
+    function tick() {
+      var left = Math.ceil((coolUntil - Date.now()) / 1000);
+      if (left <= 0) {
+        clearInterval(coolTimer); coolTimer = null;
+        genBtn.disabled = busy;
+        setStatus('Ready. Press Generate.');
+        return;
+      }
+      setStatus('Too many requests. Try again in ' + (approximate ? 'about ' : '') + left + ' s.', true);
+    }
+    tick();
+    coolTimer = setInterval(tick, 1000);
+  }
+
+  function showError(e, timedOut) {
+    stopScramble();
+    placeholder();
+    if (timedOut) { setStatus('The server took too long to answer. Try again.', true); return; }
+    if (e instanceof ApiError) {
+      if (e.kind === 'rate') { startCooldown(e.retryAfter || DEFAULT_WAIT_S, !e.retryAfter); return; }
+      setStatus(e.message, true);
+      return;
+    }
+    setStatus('Something went wrong. Try again.', true);
+  }
+
+  async function generate() {
+    if (busy || Date.now() < coolUntil) return;
+    var settings = readSettings();
+    var id = ++reqId;
+    var my = new AbortController();
+    ctrl = my;
+
+    wipe();
+    setBusy(true);
+    setStatus('Contacting the vault\u2026');
+    startScramble(settings.length);
+    timeoutTimer = setTimeout(function () { my.abort(); }, TIMEOUT_MS);
+    slowTimer = setTimeout(function () {
+      if (id === reqId) setStatus('The server is waking up. This can take up to a minute.');
+    }, SLOW_MS);
+
+    try {
+      var data = await requestPassword(settings, my.signal);
+      if (id !== reqId) return;
+      current = data.password;
+      showMeta(data);
+      copyBtn.disabled = false;
+      reveal(current);
+      flash('Generated ' + data.length + ' characters.');
+    } catch (e) {
+      if (id !== reqId) return;   /* superseded: the settings changed, the screen is already reset */
+      showError(e, my.signal.aborted);
+    } finally {
+      if (id === reqId) { clearRequestTimers(); setBusy(false); ctrl = null; }
+    }
+  }
+
+  /* A setting changed: abandon any request and clear the old password, so the
+     screen never shows a password that does not match the settings. */
+  function settingsChanged() {
+    var had = current !== '' || busy;
+    var wasError = statusEl.classList.contains('err');
+    reqId++;
+    if (ctrl) { ctrl.abort(); ctrl = null; }
+    clearRequestTimers();
+    stopScramble();
+    setBusy(false);
+    wipe();
+    if (Date.now() < coolUntil) return;   /* the countdown owns the status line */
+    if (had) setStatus('Settings changed. Press Generate.');
+    else if (wasError) setStatus('Press Generate.');
+  }
+
+  genBtn.addEventListener('click', generate);
+
+  copyBtn.addEventListener('click', function () {
+    if (!current) return;
+    var p;
+    try { p = navigator.clipboard.writeText(current); } catch (e) { p = Promise.reject(e); }
+    p.then(function () { flash('Copied.'); }).catch(function () {
+      var r = document.createRange(); r.selectNodeContents(pw);
+      var sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r);
+      flash('Selected. Press Ctrl+C or Cmd+C.');
+    });
+  });
+
+  lenIn.addEventListener('input', function () {
+    lenOut.textContent = lenIn.value;
+    settingsChanged();
+  });
+
+  Object.keys(boxes).forEach(function (k) {
+    boxes[k].addEventListener('change', function () {
+      var any = Object.keys(boxes).some(function (j) { return boxes[j].checked; });
+      if (!any) {   /* the backend answers 400 when every class is off, so never allow it */
+        boxes[k].checked = true;
+        setStatus('Keep at least one character type on.');
+        return;
+      }
+      settingsChanged();
+    });
+  });
+
+  /* Wake a sleeping host while the person is still at the gate. /health is not rate limited. */
+  function warmUp() {
+    try {
+      fetch(apiUrl('/health').toString(), { cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer' })
+        .catch(function () {});
+    } catch (e) {}
+  }
+
+  /* ---------- Start ---------- */
+  body.classList.add('is-gate');
+  clearMeta();
+  placeholder();
+  setStatus('Press Generate.');
+  resize();
+  warmUp();
+  if (!reduce) requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
